@@ -5,12 +5,26 @@ from pathlib import Path
 
 # ================= CONFIG =================
 IMAGE_DIR = "/home/edward-manela-jr/Downloads/mumbwa 2018"
-DRY_RUN = False
+DRY_RUN = True
 STATION = "MUMBWA-MOZ304"
 OBS_TIME = "06"
 
 ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 # ==========================================
+
+
+def get_days_in_month(year, month):
+    """Return the number of days in a given month"""
+    if month in [4, 6, 9, 11]:
+        return 30
+    elif month == 2:
+        # Check for leap year
+        if (year % 4 == 0 and year % 100 != 0) or (year % 400 == 0):
+            return 29
+        else:
+            return 28
+    else:
+        return 31
 
 
 def extract_year_month(image_path):
@@ -93,12 +107,12 @@ def extract_year_month(image_path):
             # Validate year (2000-2030) and month (1-12)
             if 2000 <= year_num <= 2030 and 1 <= month_num <= 12:
                 print(f"✅ Extracted: Year={year}, Month={month}")
-                return year, month
+                return year, month, "01"
         except ValueError:
             continue
     
-    # Look for actual month values from punch row data
-    # The punch row typically comes after "41" and contains the actual month
+    # Look for day and month in punch row data
+    # The punch row typically comes after "41" and contains day and month
     punch_row_numbers = []
     found_41 = False
     
@@ -106,56 +120,51 @@ def extract_year_month(image_path):
         if num_str == "41":
             found_41 = True
         elif found_41:
-            # Numbers after "41" are likely the punch row data
+            # Numbers after "41" are likely punch row data
             punch_row_numbers.append(num_str)
     
     print(f"Punch row numbers after 41: {punch_row_numbers}")
     
     # Look for month in punch row data
-    for month_str in punch_row_numbers:
-        if len(month_str) == 2:  # Two-digit months like 07, 08, etc.
+    if len(punch_row_numbers) >= 1:
+        # First valid month number from punch row
+        for month_str in punch_row_numbers:
             try:
                 month_num = int(month_str)
                 if 1 <= month_num <= 12:
-                    print(f"✅ Extracted: Year=2018, Month={month_str}")
-                    return "2018", month_str
-            except ValueError:
-                continue
-        elif len(month_str) == 1:  # Single digit months like 6, 2, etc.
-            try:
-                month_num = int(month_str)
-                if 1 <= month_num <= 12:
-                    # Pad with leading zero
-                    month_str = f"0{month_str}"
-                    print(f"✅ Extracted: Year=2018, Month={month_str}")
-                    return "2018", month_str
+                    # Get days in month
+                    days_in_month = get_days_in_month(2018, month_num)
+                    month = f"{month_num:02d}"
+                    print(f"✅ Extracted: Year=2018, Month={month}, Days={days_in_month}")
+                    return "2018", month, f"{days_in_month:02d}"
             except ValueError:
                 continue
     
-    # Fallback: Look for two-digit months anywhere
-    for month_str in numbers:
-        if len(month_str) == 2:  # Two-digit months like 07, 08, etc.
-            try:
-                month_num = int(month_str)
-                if 1 <= month_num <= 12:
-                    print(f"✅ Extracted: Year=2018, Month={month_str}")
-                    return "2018", month_str
-            except ValueError:
-                continue
+    # Fallback: Only if no punch row data found
+    if not punch_row_numbers:
+        for month_str in numbers:
+            if len(month_str) == 2:  # Two-digit months like 07, 08, etc.
+                try:
+                    month_num = int(month_str)
+                    if 1 <= month_num <= 12:
+                        print(f"✅ Extracted: Year=2018, Month={month_str}, Day=01")
+                        return "2018", month_str, "01"
+                except ValueError:
+                    continue
     
     print("❌ Could not extract valid year/month from table")
-    return None, None
+    return None, None, None
 
 
 def rename_image(file):
 
-    year, month = extract_year_month(file)
+    year, month, day = extract_year_month(file)
 
-    if not year or not month:
+    if not year or not month or not day:
         print(f"⚠ Skipped: {file.name}")
         return
 
-    new_name = f"{STATION}-{year}{month}01{OBS_TIME}{file.suffix}"
+    new_name = f"{STATION}-{year}{month}{day}{OBS_TIME}{file.suffix}"
     new_path = file.parent / new_name
 
     if DRY_RUN:
